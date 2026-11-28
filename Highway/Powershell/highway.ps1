@@ -1,38 +1,81 @@
 ﻿# Highway: PowerShell Script
 
+[CmdletBinding(DefaultParameterSetName = 'Open')]
 param(
-    [Parameter(Position = 0)]
+    [Parameter(Position = 0, ParameterSetName = 'Open')]
+    [Parameter(Position = 0, ParameterSetName = 'NextFolder')]
+    [Parameter(Position = 0, ParameterSetName = 'PreviousFolder')]
+    [Parameter(Position = 0, ParameterSetName = 'Add', Mandatory)]
+    [Parameter(Position = 0, ParameterSetName = 'Delete', Mandatory)]
+    [Parameter(Position = 0, ParameterSetName = 'EditName', Mandatory)]
+    [Parameter(Position = 0, ParameterSetName = 'EditPath', Mandatory)]
     [Alias('sn')]
     [string]$shortcutName,
-    [Parameter(Position = 1)]
+
+    [Parameter(Position = 1, ParameterSetName = 'Add')]
+    [Parameter(Position = 1, ParameterSetName = 'EditPath', Mandatory)]
     [Alias('sp')]
     [string]$shortcutPath,
+
+    [Parameter(Position = 1, ParameterSetName = 'EditName', Mandatory)]
+    [Alias('nn')]
+    [string]$newName,
+
+    [Parameter(ParameterSetName = 'Version', Mandatory)]
     [Alias('v', 'version')]
     [switch]$versionInfo,
+
+    [Parameter(ParameterSetName = 'List', Mandatory)]
     [Alias('l', 'list')]
     [switch]$showList,
+
+    [Parameter(ParameterSetName = 'List')]
     [Alias('o', 'order', 'sort')]
     [switch]$orderList,
+
+    [Parameter(ParameterSetName = 'Open')]
+    [Parameter(ParameterSetName = 'NextFolder')]
+    [Parameter(ParameterSetName = 'PreviousFolder')]
     [Alias('n', 'new_tab')]
     [switch]$newTab,
+
+    [Parameter(ParameterSetName = 'Help', Mandatory)]
     [Alias('h', 'help')]
     [switch]$helpUser,
+
+    [Parameter(ParameterSetName = 'Add', Mandatory)]
     [Alias('a', 'add', 'append')]
     [switch]$addShortcut,
+
+    [Parameter(ParameterSetName = 'Delete', Mandatory)]
     [Alias('d', 'r', 'delete', 'remove')]
     [switch]$deleteShortcut,
+
+    [Parameter(ParameterSetName = 'ClearAll', Mandatory)]
     [Alias('ra', 'clear')]
     [switch]$clearAll,
+
+    [Parameter(ParameterSetName = 'EditName', Mandatory)]
     [Alias('en', 'edit_name')]
     [switch]$editName,
+
+    [Parameter(ParameterSetName = 'EditPath', Mandatory)]
     [Alias('ep', 'edit_path')]
     [switch]$editPath,
+
+    [Parameter(ParameterSetName = 'NextFolder', Mandatory)]
     [Alias('nf', 'next_folder')]
     [switch]$nextFolder,
+
+    [Parameter(ParameterSetName = 'PreviousFolder', Mandatory)]
     [Alias('pf', 'previous_folder')]
     [switch]$previousFolder,
+
+    [Parameter(ParameterSetName = 'Where', Mandatory)]
     [Alias('w', 'where')]
     [switch]$whereAmI,
+
+    [Parameter(ParameterSetName = 'Prune', Mandatory)]
     [Alias('p', 'prune')]
     [switch]$pruneList
 )
@@ -66,7 +109,10 @@ function Resolve-TargetFolder {
 }
 
 function Test-ShortcutName {
-    param([string]$inputName)
+    param(
+        [string]$inputName,
+        [switch]$AllowExisting
+    )
 
     if ([string]::IsNullOrWhiteSpace($inputName)){
         Write-Error "Name of the new shortcut cannot be empty!"
@@ -76,7 +122,7 @@ function Test-ShortcutName {
         Write-Error "Name of the new shortcut cannot contain ('=', ' ', '#')!"
         return $null
     }
-    if ($shortcuts.Contains($inputName)){
+    if (-not $AllowExisting -and $shortcuts.Contains($inputName)){
         Write-Error "Given name already exists in the shortcut list!"
         return $null
     }
@@ -198,16 +244,7 @@ function SaveShortcuts {
     Move-Item -LiteralPath $tempFile -Destination $shortcutsFile -Force -ErrorAction Stop
 }
 
-$shortcutsFile = Join-Path $PSScriptRoot 'shortcuts.txt'
-$target = $null
-
-if (-not (Test-Path -LiteralPath $shortcutsFile -PathType Leaf)) {
-    New-Item -ItemType File -Path $shortcutsFile | Out-Null
-}
-
-$shortcuts = Get-Shortcuts
-
-if ($helpUser) { # -h
+function Mode_Help {
     @'
 highway - folder shortcut manager
 
@@ -266,17 +303,17 @@ NOTES
     exit 0
 }
 
-if ($versionInfo) { # -v
+function Mode_Version {
     @'
 Name: Highway    
-Version: 1.3.3
-Last Updated: 2026-11-17
+Version: 1.3.6
+Last Updated: 2026-11-28
 Developer: Alafrano
 '@ | Write-Host
     exit 0
 }
 
-if ($whereAmI) { # -w
+function Mode_Where {
     if (IsListEmpty) {
         exit 0
     }
@@ -304,7 +341,7 @@ if ($whereAmI) { # -w
     exit 0
 }
 
-if ($showList) { # -l
+function Mode_List {
     if (IsListEmpty) {
         exit 0
     }
@@ -318,7 +355,7 @@ if ($showList) { # -l
     exit 0
 }
 
-if ($pruneList) { # -p
+function Mode_Prune {
     if (IsListEmpty) {
         exit 0
     }
@@ -367,7 +404,7 @@ if ($pruneList) { # -p
     exit 0
 }
 
-if ($addShortcut) { # -a
+function Mode_Add {
     $validatedName = Test-ShortcutName $shortcutName
     if (-not $validatedName){
         exit 1
@@ -400,12 +437,7 @@ if ($addShortcut) { # -a
     exit 0
 }
 
-if ($deleteShortcut) { # -d or -r
-    if ([string]::IsNullOrWhiteSpace($shortcutName)) {
-        Write-Error "Deleting requires name entry!"
-        exit 1
-    }
-
+function Mode_Delete {
     if (-not (Remove-Shortcut -inputName $shortcutName)) {
         Write-Error "No shortcut with given name found!"
         exit 1
@@ -413,10 +445,9 @@ if ($deleteShortcut) { # -d or -r
 
     Write-Host "Shortcut named" $shortcutName "removed from shortcut list successfully."
     exit 0
-   
 }
 
-if ($clearAll) { # -ra
+function Mode_Clear_All {
     if (IsListEmpty) {
         exit 0
     }
@@ -439,18 +470,47 @@ if ($clearAll) { # -ra
     exit 0
 }
 
-if ($editPath) { # -ep
-    if ([string]::IsNullOrWhiteSpace($shortcutName)) {
-        Write-Error "Editing requires name entry!"
+function Mode_Edit_Name {
+    if ($shortcutName -ceq $newName) {
+        Write-Error "New name is identical to the current name!"
         exit 1
     }
 
-    if ([string]::IsNullOrWhiteSpace($shortcutPath)) {
-        Write-Error "Editing requires path entry!"
+    $caseOnlyChange = ($shortcutName -ieq $newName)
+    $validatedNewName = Test-ShortcutName -inputName:$newName -AllowExisting:$caseOnlyChange
+    if (-not $validatedNewName){
         exit 1
     }
 
     $lines = Get-Content -LiteralPath $shortcutsFile -Encoding utf8
+    $newLines = @()
+    $found = $false
+
+    foreach ($line in $lines) {
+        if ($line -match '^\s*#' -or $line -notmatch '=') {
+            $newLines+=$line
+            continue 
+        }
+        $key, $value = $line -split '=', 2
+        if ($key.Trim() -ieq $shortcutName) {
+            $line = "$validatedNewName=$($value.Trim())"
+            $found = $true
+        }
+        $newLines+=$line
+    }
+
+    if (-not $found){
+        Write-Error "No shortcut with given name found!"
+        exit 1
+    }
+
+    SaveShortcuts -Lines $newLines
+    Write-Host "Renamed shortcut" $shortcutName "to" $validatedNewName "successfully."
+    exit 0
+}
+
+function Mode_Edit_Path {
+        $lines = Get-Content -LiteralPath $shortcutsFile -Encoding utf8
     $newLines = @()
     $nameFound = $false
     $resolvedPath = Resolve-TargetFolder $shortcutPath
@@ -484,46 +544,7 @@ if ($editPath) { # -ep
     exit 0
 }
 
-if ($editName) { # -en
-    $currentName = $shortcutName
-    if ([string]::IsNullOrWhiteSpace($currentName)) {
-        Write-Error "Editing requires current name of the shortcut!"
-        exit 1
-    }
-
-    $validatedNewName = Test-ShortcutName $shortcutPath
-    if (-not $validatedNewName){
-        exit 1
-    }
-
-    $lines = Get-Content -LiteralPath $shortcutsFile -Encoding utf8
-    $newLines = @()
-    $found = $false
-
-    foreach ($line in $lines) {
-        if ($line -match '^\s*#' -or $line -notmatch '=') {
-            $newLines+=$line
-            continue 
-        }
-        $key, $value = $line -split '=', 2
-        if ($key.Trim() -ieq $currentName) {
-            $line = "$validatedNewName=$($value.Trim())"
-            $found = $true
-        }
-        $newLines+=$line
-    }
-
-    if (-not $found){
-        Write-Error "No shortcut with given name found!"
-        exit 1
-    }
-
-    SaveShortcuts -Lines $newLines
-    Write-Host "Renamed shortcut" $currentName "to" $validatedNewName "successfully."
-    exit 0
-}
-
-if ($nextFolder -or $previousFolder) { # -nf & -pf
+function Mode_Move_Folder {
     $step = 1
     if (-not [string]::IsNullOrWhiteSpace($shortcutName)) {
         if (-not [int]::TryParse($shortcutName, [ref]$step) -or $step -lt 1) {
@@ -532,54 +553,82 @@ if ($nextFolder -or $previousFolder) { # -nf & -pf
         }
     }
 
-    $direction = if ($nextFolder) { 
-        $step 
-    } else { 
-        -$step 
+    $direction = if ($nextFolder) { $step } else { -$step }
+    $result = Move-ToSibling -Direction $direction
+    if (-not $result) {
+        exit 1
     }
-    $target = Move-ToSibling -Direction $direction
-    if (-not $target) { 
-        exit 1 
-    }
-}
-elseif ($shortcuts.Contains($shortcutName)) {
-    $target = $shortcuts[$shortcutName]
+    return $result
 }
 
-if (-not $target) {
+function Get-ShortcutTarget {
     if ([string]::IsNullOrWhiteSpace($shortcutName)) {
         Write-Error "Shortcut name cannot be empty. Run 'highway -h' for usage."
         exit 1
     }
-    Write-Error "No shortcut named `"$shortcutName`". Run 'highway -h' for usage."
-    exit 1
+    if (-not $shortcuts.Contains($shortcutName)) {
+        Write-Error "No shortcut named `"$shortcutName`". Run 'highway -h' for usage."
+        exit 1
+    }
+    return $shortcuts[$shortcutName]
 }
 
-if (-not (Test-Path -LiteralPath $target -PathType Container)) {
-    Write-Error "Folder not found: $target!"
-    exit 1
-}
+function Open-NewTab {
+    param([string]$folder)
 
-if ($newTab) {
-    $exists = Get-Command wt -ErrorAction SilentlyContinue
-    if (-not $exists){
+    if (-not (Get-Command wt -ErrorAction SilentlyContinue)) {
         Write-Error "Windows Terminal (wt) is required for opening shortcuts in new tab!"
         exit 1
     }
 
-    $wtTarget = $target
-
-    if (IsDrivePath -targetPath $wtTarget) {
-        $wtTarget+= "\"
+    if (IsDrivePath -targetPath $folder) {
+        $folder += "\"
     }
     else {
-        $wtTarget = $wtTarget.TrimEnd("\")
+        $folder = $folder.TrimEnd("\")
     }
 
-    $wtTarget = $wtTarget.Replace(";", "\;")
-    
-    wt -w 0 new-tab -d $wtTarget
+    $folder = $folder.Replace(";", "\;")
+    wt -w 0 new-tab -d $folder
+}
+
+function Open-Target {
+    param([string]$folder)
+
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
+        Write-Error "Folder not found: $folder!"
+        exit 1
+    }
+
+    if ($newTab) {
+        Open-NewTab $folder
+    }
+    else {
+        Set-Location -LiteralPath $folder
+    }
     exit 0
 }
 
-Set-Location -LiteralPath $target
+$shortcutsFile = Join-Path $PSScriptRoot 'shortcuts.txt'
+
+if (-not (Test-Path -LiteralPath $shortcutsFile -PathType Leaf)) {
+    New-Item -ItemType File -Path $shortcutsFile | Out-Null
+}
+
+$shortcuts = Get-Shortcuts
+
+switch ($PSCmdlet.ParameterSetName) {
+    'Help'           { Mode_Help }
+    'Version'        { Mode_Version }
+    'Where'          { Mode_Where }
+    'List'           { Mode_List }
+    'Prune'          { Mode_Prune }
+    'Add'            { Mode_Add }
+    'Delete'         { Mode_Delete }
+    'ClearAll'       { Mode_Clear_All }
+    'EditName'       { Mode_Edit_Name }
+    'EditPath'       { Mode_Edit_Path }
+    'NextFolder'     { Open-Target (Mode_Move_Folder) }
+    'PreviousFolder' { Open-Target (Mode_Move_Folder) }
+    default          { Open-Target (Get-ShortcutTarget) }
+}
