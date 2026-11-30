@@ -97,7 +97,7 @@ highway <name>                     Jump to the shortcut's folder
 
 ## Roadmap
 - [ ] Bash will have features that PowerShell has
-- [ ] Tab Completion
+- [x] Tab Completion
 - [ ] Typo Checker
 - [ ] Subpaths
 - [ ] Tags

@@ -9,6 +9,37 @@ param(
     [Parameter(Position = 0, ParameterSetName = 'Delete', Mandatory)]
     [Parameter(Position = 0, ParameterSetName = 'EditName', Mandatory)]
     [Parameter(Position = 0, ParameterSetName = 'EditPath', Mandatory)]
+    [ArgumentCompleter({    
+        param(
+        [string]$commandName,
+        [string]$parameterName,
+        [string]$typedWord,
+        $commandAST,
+        $fakeBoundParameters
+        )
+
+        if ($fakeBoundParameters.Contains('addShortcut') -or $fakeBoundParameters.Contains('previousFolder') -or $fakeBoundParameters.Contains('nextFolder')) {
+            return @()
+        }
+
+        $shortcutsFile = Join-Path $PSScriptRoot 'shortcuts.txt'
+
+        if (-not (Test-Path -LiteralPath $shortcutsFile -PathType Leaf)) {
+            return @()
+        }
+
+        $shortcutsList = @()
+
+        foreach ($line in Get-Content -LiteralPath $shortcutsFile -Encoding utf8) {
+            if ($line -match '^\s*#' -or $line -notmatch '=') { continue }
+            $key, $value = $line -split '=', 2
+            $shortcutsList += $key.Trim()
+        }
+
+        $possibleList = @($shortcutsList | Sort-Object | Where-Object { $_.StartsWith($typedWord, [System.StringComparison]::OrdinalIgnoreCase)})
+
+        return $possibleList
+    })]
     [Alias('sn')]
     [string]$shortcutName,
 
@@ -118,8 +149,8 @@ function Test-ShortcutName {
         Write-Error "Name of the new shortcut cannot be empty!"
         return $null
     }
-    if ($inputName -match '[=#\s]') {
-        Write-Error "Name of the new shortcut cannot contain ('=', ' ', '#')!"
+    if ($inputName -match '[=#\s]' -or $inputName.StartsWith('-')) {
+        Write-Error "Name of the new shortcut cannot contain ('=', ' ', '#') or start with '-' !"
         return $null
     }
     if (-not $AllowExisting -and $shortcuts.Contains($inputName)){
@@ -176,7 +207,7 @@ function Move-ToSibling {
     }
 
     if ($currentIndex -eq -1) {
-        Write-Host "Current folder could not found in parent listing."
+        Write-Host "Current folder could not be found in parent listing."
         return $null
     }
 
@@ -251,8 +282,8 @@ highway - folder shortcut manager
 USAGE
     highway <name>                     Jump to the shortcut's folder
     highway -n <name>                  Open the shortcut in a new terminal tab
-    highway -v                         Show version informations
-    highway -w                         Outputs the current folder's name on shortcut list 
+    highway -v                         Show version information
+    highway -w                         Show the current folder's name(s) in the shortcut list
     highway -l                         List all shortcuts
     highway -l -o                      List all shortcuts alphabetically
     highway -a <name> [path]           Add a shortcut (no path = current folder)
@@ -262,30 +293,36 @@ USAGE
     highway -ep <name> <newpath>       Change the path of a shortcut
     highway -en <name> <newname>       Rename an existing shortcut
     highway -h                         Show this help
-    highway -nf                        Jump to the next sibling folder
-    highway -pf                        Jump to the previous sibling folder
-    highway -n -nf                     Open next sibling folder in a new terminal tab
-    highway -nf <positive integer>     Jump by given number folders forward
+    highway -nf [count]                Jump to the next sibling folder (or [count] folders forward)
+    highway -pf [count]                Jump to the previous sibling folder (or [count] folders back)
+    highway -n -nf [count]             Open the next sibling folder in a new terminal tab
+    highway -n -pf [count]             Open the previous sibling folder in a new terminal tab
 
 SWITCHES AND ALIASES
     -l   -list                         List shortcuts
-    -v   -version                      Show version number 
-    -w   -whereAmI                     Print current folder's given name 
-    -o   -order  -sort                 Order listed shortcuts 
+    -v   -version                      Show version information
+    -w   -where                        Show the current folder's shortcut name(s)
+    -o   -order, -sort                 Sort the listed shortcuts alphabetically
     -n   -new_tab                      Open in a new Windows Terminal tab
     -a   -add, -append                 Add a shortcut
     -d   -r, -delete, -remove          Delete a shortcut
-    -p   -prune                        Prune invalid shortcuts from list
+    -p   -prune                        Prune invalid shortcuts from the list
     -ra  -clear                        Clear the whole list
     -ep  -edit_path                    Edit the path of a shortcut
     -en  -edit_name                    Edit the name of a shortcut
     -h   -help                         Show this help
-    -nf  -next_folder                  Go to next sibling folder
-    -pf  -previous_folder              Go to previous sibling folder
+    -nf  -next_folder                  Go to the next sibling folder
+    -pf  -previous_folder              Go to the previous sibling folder
 
 NAME RULES
     Names cannot be empty, cannot contain spaces, '=' or '#',
-    and must be unique (case-insensitive).
+    cannot start with '-', and must be unique (case-insensitive).
+
+TAB COMPLETION
+    Press Tab after 'highway' (or after -n, -d, -ep, -en) to cycle through
+    existing shortcut names. Completion is intentionally off for -a, -nf and
+    -pf, because those expect a new name or a number. Paths (the second
+    argument of -a and -ep) use PowerShell's normal folder completion.
 
 EXAMPLES
     highway -a work D:\Projects        Save D:\Projects as "work"
@@ -295,19 +332,22 @@ EXAMPLES
     highway -en work job               Rename "work" to "job"
     highway -d job                     Remove "job"
     highway -p                         Clean up dead/missing shortcuts
+    highway -nf 3                      Jump three sibling folders forward
 
 NOTES
     Paths are saved as full paths. Shortcuts are stored in shortcuts.txt
     next to the script; lines starting with # are comments.
+    -nf and -pf wrap around: going past the last sibling folder returns
+    to the first one, and the reverse.
 '@ | Write-Host
     exit 0
 }
 
 function Mode_Version {
     @'
-Name: Highway    
-Version: 1.3.6
-Last Updated: 2026-11-28
+Name: Highway
+Version: 1.3.7
+Last Updated: 2026-11-30
 Developer: Alafrano
 '@ | Write-Host
     exit 0
@@ -433,7 +473,7 @@ function Mode_Add {
     $newLines = $prevLines + "$shortcutName=$shortcutPath"
 
     SaveShortcuts -Lines $newLines
-    Write-Host "New shortcut named" $shortcutName "added to shortcut list successfuly."
+    Write-Host "New shortcut named" $shortcutName "added to shortcut list successfully."
     exit 0
 }
 
@@ -453,7 +493,7 @@ function Mode_Clear_All {
     }
     $confirmation = Read-Host "This action will clear all of the shortcut list. Are you sure? (y/n)"
     if (-not ($confirmation -ieq 'y' -or $confirmation -ieq 'Yes')) {
-        Write-Host "Clearing cancelled."
+        Write-Host "Clearing canceled."
         exit 0
     }
     $lines = Get-Content -LiteralPath $shortcutsFile -Encoding utf8
@@ -510,7 +550,7 @@ function Mode_Edit_Name {
 }
 
 function Mode_Edit_Path {
-        $lines = Get-Content -LiteralPath $shortcutsFile -Encoding utf8
+    $lines = Get-Content -LiteralPath $shortcutsFile -Encoding utf8
     $newLines = @()
     $nameFound = $false
     $resolvedPath = Resolve-TargetFolder $shortcutPath
