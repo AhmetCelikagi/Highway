@@ -92,12 +92,9 @@ highway <name>                     Jump to the shortcut's folder
 ```
 
 ## Known Bugs
-- [x] Parameters do not work together. Parameter Sets required.
-- [x] Renaming "work" to "WORK" is not allowed. Since it gives name already exist error.
 
 ## Roadmap
 - [ ] Bash will have features that PowerShell has
-- [x] Tab Completion
 - [ ] Typo Checker
 - [ ] Subpaths
 - [ ] Tags
