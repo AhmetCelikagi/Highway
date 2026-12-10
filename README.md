@@ -1,90 +1,95 @@
-# Highway 
-## What is it?
-Highway is a shell script to help users navigate in shell environment easier. Whether it is PowerShell or Bash with this script one can:
-- Open paths that are saved in shortcut list
-- Add and delete paths in shortcut list
-- Prune invalid paths in shortcut list
-- Edit shortcuts in shell environment
-- Print shortcut list
-- Navigate to sibling folders
+# Highway
+
+Highway is a cross-platform shell utility for saving, managing, and jumping between directory shortcuts without repeatedly typing long `cd` paths.
+
+## Features
+- **Quick Navigation:** Jump straight to saved directory shortcuts from anywhere in your shell.
+- **Sibling Traversal:** Step forward or backward through adjacent folders (`-nf`, `-pf`).
+- **Shortcut Management:** Add, rename, edit paths, list, delete, or prune broken shortcuts directly from the command line.
+- **Tab Support:** Open saved shortcuts or sibling folders directly in a new Windows Terminal tab (`-n`).
 
 ## Dev Notes
-Usage of this script is simple to use and one can write "highway -h" in shell to learn more. 
-I created this scripts to both learn and navigate in shell easier rather than writing cd command many times. 
-I use this script daily and I would like to share with anyone who has the same problem.
-I also like any thoughts on improvements and bug reports.
-Bash part is behind, and lacks some features PowerShell part has.
-I am still improving both to make them more polished.
+I built Highway both to learn shell scripting and to solve a daily annoyance: repeatedly typing `cd` commands to jump between the same project directories. I use it every day and wanted to share it with anyone running into the same friction.
+
+Feedback, improvement ideas, and bug reports are always welcome. Currently, the Bash implementation is behind the PowerShell version and lacks several features, though both are actively being improved toward feature parity.
 
 ## Requirements
-- PowerShell 5.1 or 7 (Windows), or Bash
-- Windows Terminal (`wt`) is only needed for opening shortcuts in a new tab (`-n`)
+- **Windows:** PowerShell 5.1 or PowerShell 7+ (Windows Terminal `wt` is only required when using `-n` to open shortcuts in a new tab)
+- **Linux / macOS / WSL 2:** Bash
 
 ## Installation
-First clone the repository.
+Clone the repository and follow the instructions for your shell, then verify the setup with `highway -h`.
 
-For PowerShell:
-```powershell
-git clone https://github.com/AhmetCelikagi/Highway.git $HOME\.highway
-```
+### For PowerShell (Windows)
+The PowerShell script is added to your `PATH` and runs like a normal command while still changing the working directory of your active terminal session.
 
-For Bash:
-```bash
-git clone https://github.com/AhmetCelikagi/Highway.git ~/.highway
-```
+1. Clone the repository:
+   ```powershell
+   git clone [https://github.com/AhmetCelikagi/Highway.git](https://github.com/AhmetCelikagi/Highway.git) $HOME\.highway
+   ```
 
-Do the following steps and then verify with `highway -h`.
+2. Allow local scripts to run:
+   ```powershell
+   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+   ```
 
-### For PowerShell
-The PowerShell script is added to your PATH and run like a normal command. It still changes the working directory of your active terminal session.
+3. Add the Highway folder to your user `PATH`:
+   ```powershell
+   $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+   [Environment]::SetEnvironmentVariable('Path', "$userPath;$HOME\.highway", 'User')
+   ```
 
-1- Allow local scripts to run (Windows only):
-```powershell
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-```
+4. Restart your terminal and verify:
+   ```powershell
+   highway -h
+   ```
 
-2- Add the Highway folder to your user PATH:
-```powershell
-$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-[Environment]::SetEnvironmentVariable('Path', "$userPath;$HOME\.highway", 'User')
-```
+### For Bash (Linux, macOS, WSL 2, Git Bash)
+Because `highway.sh` changes your active working directory, it must be sourced into your shell profile rather than executed as a standalone script.
 
-3- Close the terminal, open a new one and verify:
-```powershell
-highway -h
-```
+1. Clone the repository:
+   ```bash
+   git clone [https://github.com/AhmetCelikagi/Highway.git](https://github.com/AhmetCelikagi/Highway.git) ~/.highway
+   ```
 
-### For Bash
-Bash version changes the working directory, so it must be sourced into your shell profile rather than executed as a standalone script.
-Add the script to your ~/.bashrc (or ~/.bash_profile on macOS) and reload:
-```bash
-echo 'source ~/.highway/highway.sh' >> ~/.bashrc
-source ~/.bashrc
-```
+2. Add it to your shell profile and reload:
+   ```bash
+   # Linux / WSL 2 / Git Bash
+   echo 'source ~/.highway/highway.sh' >> ~/.bashrc && source ~/.bashrc
+
+   # macOS (Bash login shell)
+   echo 'source ~/.highway/highway.sh' >> ~/.bash_profile && source ~/.bash_profile
+   ```
+
+3. Verify:
+   ```bash
+   highway -h
+   ```
 
 ## Usage
+
 ### PowerShell
 ```text
 highway <name>                     Jump to the shortcut's folder
 highway -n <name>                  Open the shortcut in a new terminal tab
-highway -v                         Show version informations
-highway -w                         Outputs the current folder's name on shortcut list
+highway -v                         Show version information
+highway -w                         Output the current folder's name in the shortcut list
 highway -l                         List all shortcuts
 highway -l -o                      List all shortcuts alphabetically
-highway -a <name> [path]           Add a shortcut (no path = current folder)
+highway -a <name> [path]           Add a shortcut (defaults to current folder if path is omitted)
 highway -d <name>                  Delete a shortcut
 highway -p                         Find and remove invalid shortcuts
 highway -ra                        Delete ALL shortcuts (asks for confirmation)
 highway -ep <name> <newpath>       Change the path of a shortcut
 highway -en <name> <newname>       Rename an existing shortcut
-highway -h                         Show this help
+highway -h                         Show help
 highway -nf                        Jump to the next sibling folder
 highway -pf                        Jump to the previous sibling folder
 highway -n -nf                     Open next sibling folder in a new terminal tab
-highway -nf <positive integer>     Jump by given number folders forward
+highway -nf <positive integer>     Jump forward by a given number of sibling folders
 ```
 
-Parameters that do not make sense together (like `-nf -pf`) are rejected on purpose.
+> **Note:** Conflicting flags (such as `-nf -pf`) are intentionally rejected.
 
 ### Bash
 ```text
@@ -92,10 +97,11 @@ highway <name>                     Jump to the shortcut's folder
 ```
 
 ## Known Bugs
+None currently reported—if you run into any issues, please open an issue on GitHub.
 
 ## Roadmap
-- [ ] Bash will have features that PowerShell has
-- [ ] Typo Checker
-- [ ] Subpaths
-- [ ] Tags
-- [ ] Polishing
+- [ ] Bring Bash feature parity up to PowerShell
+- [ ] Typo checker for shortcut names
+- [ ] Subpath navigation support
+- [ ] Shortcut tags
+- [ ] General code and UX polishing
