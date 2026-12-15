@@ -70,23 +70,26 @@ Because `highway.sh` changes your active working directory, it must be sourced i
 
 ### PowerShell
 ```text
+highway <name>/<subfolder>         Jump to a subfolder of the shortcut's folder
+highway -c <name>/<subfolder>      Create the subfolder (and missing parents), then jump
+highway -n -c <name>/<subfolder>   Create it, then open it in a new terminal tab
 highway <name>                     Jump to the shortcut's folder
 highway -n <name>                  Open the shortcut in a new terminal tab
 highway -v                         Show version information
-highway -w                         Output the current folder's name in the shortcut list
+highway -w                         Show the current folder's name(s) in the shortcut list
 highway -l                         List all shortcuts
 highway -l -o                      List all shortcuts alphabetically
-highway -a <name> [path]           Add a shortcut (defaults to current folder if path is omitted)
+highway -a <name> [path]           Add a shortcut (no path = current folder)
 highway -d <name>                  Delete a shortcut
 highway -p                         Find and remove invalid shortcuts
 highway -ra                        Delete ALL shortcuts (asks for confirmation)
 highway -ep <name> <newpath>       Change the path of a shortcut
 highway -en <name> <newname>       Rename an existing shortcut
-highway -h                         Show help
-highway -nf                        Jump to the next sibling folder
-highway -pf                        Jump to the previous sibling folder
-highway -n -nf                     Open next sibling folder in a new terminal tab
-highway -nf <positive integer>     Jump forward by a given number of sibling folders
+highway -h                         Show this help
+highway -nf [count]                Jump to the next sibling folder (or [count] folders forward)
+highway -pf [count]                Jump to the previous sibling folder (or [count] folders back)
+highway -n -nf [count]             Open the next sibling folder in a new terminal tab
+highway -n -pf [count]             Open the previous sibling folder in a new terminal tab
 ```
 
 > **Note:** Conflicting flags (such as `-nf -pf`) are intentionally rejected.
@@ -102,6 +105,5 @@ None currently reported—if you run into any issues, please open an issue on Gi
 ## Roadmap
 - [ ] Bring Bash feature parity up to PowerShell
 - [ ] Typo checker for shortcut names
-- [ ] Subpath navigation support
 - [ ] Shortcut tags
 - [ ] General code and UX polishing

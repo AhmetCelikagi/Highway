@@ -108,7 +108,11 @@ param(
 
     [Parameter(ParameterSetName = 'Prune', Mandatory)]
     [Alias('p', 'prune')]
-    [switch]$pruneList
+    [switch]$pruneList,
+
+    [Parameter(ParameterSetName = 'Open')]
+    [Alias('c', 'create')]
+    [switch]$createSubFolder
 )
 
 Set-StrictMode -Version Latest
@@ -149,8 +153,8 @@ function Test-ShortcutName {
         Write-Error "Name of the new shortcut cannot be empty!"
         return $null
     }
-    if ($inputName -match '[=#\s]' -or $inputName.StartsWith('-')) {
-        Write-Error "Name of the new shortcut cannot contain ('=', ' ', '#') or start with '-' !"
+    if ($inputName -match '[=#\s/\\]' -or $inputName.StartsWith('-')) {
+        Write-Error "Name of the new shortcut cannot contain ('=', ' ', '#', '\', '/') or start with '-' !"
         return $null
     }
     if (-not $AllowExisting -and $shortcuts.Contains($inputName)){
@@ -280,6 +284,9 @@ function Mode_Help {
 highway - folder shortcut manager
 
 USAGE
+    highway <name>/<subfolder>         Jump to a subfolder of the shortcut's folder
+    highway -c <name>/<subfolder>      Create the subfolder (and missing parents), then jump
+    highway -n -c <name>/<subfolder>   Create it, then open it in a new terminal tab
     highway <name>                     Jump to the shortcut's folder
     highway -n <name>                  Open the shortcut in a new terminal tab
     highway -v                         Show version information
@@ -313,9 +320,10 @@ SWITCHES AND ALIASES
     -h   -help                         Show this help
     -nf  -next_folder                  Go to the next sibling folder
     -pf  -previous_folder              Go to the previous sibling folder
+    -c   -create                       Create the subfolder if it does not exist
 
 NAME RULES
-    Names cannot be empty, cannot contain spaces, '=' or '#',
+    Names cannot be empty, cannot contain spaces, '=', '#', '/' or '\',
     cannot start with '-', and must be unique (case-insensitive).
 
 TAB COMPLETION
@@ -333,12 +341,15 @@ EXAMPLES
     highway -d job                     Remove "job"
     highway -p                         Clean up dead/missing shortcuts
     highway -nf 3                      Jump three sibling folders forward
+    highway work/src                   Go to D:\Projects\src
+    highway -c work/build/out          Create D:\Projects\build\out if missing, then go there
 
 NOTES
     Paths are saved as full paths. Shortcuts are stored in shortcuts.txt
     next to the script; lines starting with # are comments.
     -nf and -pf wrap around: going past the last sibling folder returns
     to the first one, and the reverse.
+    -create only creates subfolders, never the shortcut's own folder, and rejects '..' in the subpath.
 '@ | Write-Host
     exit 0
 }
@@ -346,8 +357,8 @@ NOTES
 function Mode_Version {
     @'
 Name: Highway
-Version: 1.3.7
-Last Updated: 2026-11-30
+Version: 1.3.9
+Last Updated: 2026-12-15
 Developer: Alafrano
 '@ | Write-Host
     exit 0
@@ -601,16 +612,67 @@ function Mode_Move_Folder {
     return $result
 }
 
+function Resolve-ShortcutTarget {
+    param([string]$shortcutName)
+
+    $parts = $shortcutName -split '[\\/]', 2
+    $base = $parts[0]
+    $subpath = if ($parts.Count -eq 2) { $parts[1] } else { '' }
+
+    if (-not $shortcuts.Contains($base)) {
+        Write-Error "No shortcut named ${base}"
+        exit 1
+    }
+
+    $resolvedBase = Resolve-TargetFolder $shortcuts[$base]
+
+    if ([string]::IsNullOrWhiteSpace($resolvedBase)) {
+        Write-Error "$base has no valid path in the shortcut list. Run 'highway -p' to prune invalid shortcuts."
+        exit 1
+    }
+
+    if ([string]::IsNullOrWhiteSpace($subpath)) {
+        $fullPath = $resolvedBase
+    }
+    else {
+        $fullPath = Join-Path $resolvedBase $subpath
+    }
+
+    if ($createSubFolder) {
+        if ([string]::IsNullOrWhiteSpace($subpath)) {
+            Write-Host "No subpath to create."
+            return $fullPath
+        }
+        if (($subpath -split '[\\/]') -contains '..') {
+            Write-Error "'..' (parent directory) cannot be used as subpath in Create."
+            exit 1
+        }
+        if (Test-Path -LiteralPath $fullPath -PathType Container) {
+            return $fullPath
+        }
+
+        try {
+            $null = [System.IO.Directory]::CreateDirectory($fullPath)
+        } catch {
+            Write-Error "Could not create folder: $($_.Exception.Message)"
+            exit 1
+        }
+        Write-Host "Subpath folder created: $fullPath"
+    }
+
+    return $fullPath
+
+}
+
 function Get-ShortcutTarget {
     if ([string]::IsNullOrWhiteSpace($shortcutName)) {
         Write-Error "Shortcut name cannot be empty. Run 'highway -h' for usage."
         exit 1
     }
-    if (-not $shortcuts.Contains($shortcutName)) {
-        Write-Error "No shortcut named `"$shortcutName`". Run 'highway -h' for usage."
-        exit 1
-    }
-    return $shortcuts[$shortcutName]
+
+    $fullPath = Resolve-ShortcutTarget $shortcutName
+
+    return $fullPath
 }
 
 function Open-NewTab {
