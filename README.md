@@ -97,6 +97,22 @@ highway -n -pf [count]             Open the previous sibling folder in a new ter
 ### Bash
 ```text
 highway <name>                     Jump to the shortcut's folder
+highway -n <name>                  Open the shortcut in a new terminal tab
+highway -v                         Show version information
+highway -w                         Show the current folder's name(s) in the shortcut list
+highway -l                         List all shortcuts
+highway -l -o                      List all shortcuts alphabetically
+highway -a <name> [path]           Add a shortcut (no path = current folder)
+highway -d <name>                  Delete a shortcut
+highway -p                         Find and remove invalid shortcuts
+highway -ra                        Delete ALL shortcuts (asks for confirmation)
+highway -ep <name> <newpath>       Change the path of a shortcut
+highway -en <name> <newname>       Rename an existing shortcut
+highway -h                         Show this help
+highway -nf [count]                Jump to the next sibling folder (or [count] forward)
+highway -pf [count]                Jump to the previous sibling folder (or [count] back)
+highway -n -nf [count]             Open the next sibling folder in a new terminal tab
+highway -n -pf [count]             Open the previous sibling folder in a new terminal tab
 ```
 
 ## Known Bugs
@@ -107,3 +123,11 @@ None currently reported—if you run into any issues, please open an issue on Gi
 - [ ] Typo checker for shortcut names
 - [ ] Shortcut tags
 - [ ] General code and UX polishing
+
+## Version Update
+### Powershell: 
+Subpath navigation added.
+Caution: If your shortcut names contain '\' or '/' you should change it in text editor.
+
+### Bash:
+All features that Powershell had added except subpath navigation.
