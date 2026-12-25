@@ -3,7 +3,7 @@
 # shellcheck shell=bash
 
 _HIGHWAY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-_HIGHWAY_FILE="$_HIGHWAY_DIR/shortcuts.txt"
+_HIGHWAY_FILE="$_HIGHWAY_DIR/../shortcuts.txt"
 
 _HW_KEYS=()
 _HW_VALS=()
@@ -25,6 +25,8 @@ _highway_load() {
     local line key value
     while IFS= read -r line || [[ -n $line ]]; do
         line=${line%$'\r'}
+        line=${line#$'\xef\xbb\xbf'}
+
         [[ $line =~ ^[[:space:]]*'#' ]] && continue
         [[ $line != *=* ]] && continue
         key=${line%%=*}
@@ -50,7 +52,7 @@ _highway_resolve() {
     p=$(_highway_trim "$1")
     [[ -z $p ]] && return 1
 
-    if [[ $p =~ ^[A-Za-z]:[\\/] ]] && command -v wslpath >/dev/null 2>&1; then
+    if [[ $p =~ ^[A-Za-z]:[\\/] || $p == \\\\* ]] && command -v wslpath >/dev/null 2>&1; then
         p=$(wslpath -u "$p")
     fi
 
@@ -93,6 +95,7 @@ _highway_rewrite() {
 
     while IFS= read -r line || [[ -n $line ]]; do
         line=${line%$'\r'}
+        line=${line#$'\xef\xbb\xbf'}
 
         if [[ $line =~ ^[[:space:]]*'#' || $line != *=* ]]; then
             printf '%s\n' "$line" >> "$tmp"
@@ -263,7 +266,7 @@ _highway_where() {
 
     local i names=""
     for i in "${!_HW_VALS[@]}"; do
-        if [[ ${_HW_VALS[i]} == "$PWD" ]]; then
+        if [[ $(_highway_resolve "${_HW_VALS[i]}") == "$PWD" ]]; then
             names+="${names:+, }${_HW_KEYS[i]}"
         fi
     done
@@ -340,7 +343,8 @@ _highway_add() {
     if [[ -s $_HIGHWAY_FILE && -n $(tail -c1 "$_HIGHWAY_FILE") ]]; then
         printf '\n' >> "$_HIGHWAY_FILE"
     fi
-    printf '%s=%s\n' "$name" "$resolved" >> "$_HIGHWAY_FILE"
+
+    printf '%s=%s\n' "$name" "$(_highway_to_windows "$resolved")" >> "$_HIGHWAY_FILE"
     echo "New shortcut named $name added to shortcut list successfully."
 }
 
@@ -394,7 +398,7 @@ _highway_edit_path() {
         echo "Folder not found: $path" >&2
         return 1
     fi
-    if ! _highway_rewrite setpath "$name" "$resolved"; then
+    if ! _highway_rewrite setpath "$name" "$(_highway_to_windows "$resolved")"; then
         echo "No shortcut with given name found!" >&2
         return 1
     fi
@@ -426,7 +430,21 @@ _highway_goto() {
         echo "No shortcut named \"$name\". Run 'highway -h' for usage." >&2
         return 1
     fi
-    _highway_open "${_HW_VALS[_HW_IDX]}" "$new_tab"
+
+    local target
+    if ! target=$(_highway_resolve "${_HW_VALS[_HW_IDX]}"); then
+        echo "Folder not found: ${_HW_VALS[_HW_IDX]}" >&2
+        return 1
+    fi
+    _highway_open "$target" "$new_tab"
+}
+
+_highway_to_windows() {
+    if command -v wslpath >/dev/null 2>&1; then
+        wslpath -w "$1"
+    else
+        printf '%s\n' "$1"
+    fi
 }
 
 highway() {
