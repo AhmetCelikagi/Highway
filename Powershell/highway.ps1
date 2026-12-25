@@ -112,7 +112,11 @@ param(
 
     [Parameter(ParameterSetName = 'Open')]
     [Alias('c', 'create')]
-    [switch]$createSubFolder
+    [switch]$createSubFolder,
+
+    [Parameter(ParameterSetName = 'Config', Mandatory)]
+    [Alias('cfg', 'config')]
+    [switch]$configure
 )
 
 Set-StrictMode -Version Latest
@@ -125,6 +129,23 @@ function Get-Shortcuts {
         $result[$key.Trim()] = $value.Trim()
     }
     return $result
+}
+
+function Get-HighwayConfig {
+    $config = @{ FuzzyEnabled = $false; Algorithm = 'default_fuzzy.py' }
+    $file = Join-Path $PSScriptRoot 'highway.config.json'
+
+    if (Test-Path -LiteralPath $file) {
+        try {
+            $saved = Get-Content -LiteralPath $file -Raw -Encoding utf8 | ConvertFrom-Json
+            foreach ($key in @($config.Keys)) {
+                if ($saved.PSObject.Properties[$key]) { $config[$key] = $saved.$key }
+            }
+        } catch {
+            Write-Warning "Config file is invalid. Using defaults."
+        }
+    }
+    return $config
 }
 
 function Resolve-TargetFolder {
@@ -279,6 +300,35 @@ function SaveShortcuts {
     Move-Item -LiteralPath $tempFile -Destination $shortcutsFile -Force -ErrorAction Stop
 }
 
+function Invoke-FuzzySearch {
+    param([string]$typed, [string]$algorithm)
+
+    $names = @($shortcuts.Keys)
+    if ($names.Count -eq 0) { return $null }
+
+    $file = Join-Path $folder $algorithm
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        Write-Warning "Algorithm '$algorithm' not found. Run 'highway -config'."
+        return $null
+    }
+
+    try {
+        $global:LASTEXITCODE = 0
+        if ($file -like '*.py') { $output = & python $file $typed @names }
+        else { $output = & $file $typed @names }
+    } catch {
+        Write-Warning "Fuzzy search failed: $($_.Exception.Message)"
+        return $null
+    }
+
+    $index = 0
+    if ($global:LASTEXITCODE -eq 0 -and [int]::TryParse("$output", [ref]$index) -and
+        $index -ge 0 -and $index -lt $names.Count) {
+        return $names[$index]
+    }
+    return $null
+}
+
 function Mode_Help {
     @'
 highway - folder shortcut manager
@@ -304,6 +354,7 @@ USAGE
     highway -pf [count]                Jump to the previous sibling folder (or [count] folders back)
     highway -n -nf [count]             Open the next sibling folder in a new terminal tab
     highway -n -pf [count]             Open the previous sibling folder in a new terminal tab
+    highway -config                    Enable/disable fuzzy search and choose an algorithm
 
 SWITCHES AND ALIASES
     -l   -list                         List shortcuts
@@ -321,6 +372,11 @@ SWITCHES AND ALIASES
     -nf  -next_folder                  Go to the next sibling folder
     -pf  -previous_folder              Go to the previous sibling folder
     -c   -create                       Create the subfolder if it does not exist
+    -cfg -config                       Configure fuzzy search
+
+FUZZY SEARCH
+    Off by default. If a name is not found, the chosen algorithm suggests
+    the closest one, and you confirm it before Highway uses it.
 
 NAME RULES
     Names cannot be empty, cannot contain spaces, '=', '#', '/' or '\',
@@ -357,8 +413,8 @@ NOTES
 function Mode_Version {
     @'
 Name: Highway
-Version: 1.3.9
-Last Updated: 2026-12-15
+Version: 1.4.0
+Last Updated: 2026-12-25
 Developer: Alafrano
 '@ | Write-Host
     exit 0
@@ -612,6 +668,54 @@ function Mode_Move_Folder {
     return $result
 }
 
+function Mode_Config {
+    $config = Get-HighwayConfig
+    $folder = Join-Path (Split-Path $PSScriptRoot -Parent) 'Algorithms'
+    $files = @(Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in '.py', '.ps1', '.exe'} | Sort-Object Name)
+
+    Write-Host "Fuzzy search enabled: $($config.FuzzyEnabled)"
+    if ($config.FuzzyEnabled){
+        Write-Host "Current algorithm: $($config.Algorithm)"
+    }
+
+    $answer = Read-Host "Enable fuzzy search? (y/n, Enter = keep)"
+    if ($answer -eq 'y') {
+        $config.FuzzyEnabled = $true 
+    }
+    if ($answer -eq 'n') {
+        $config.FuzzyEnabled = $false 
+    }
+
+    if (-not $config.FuzzyEnabled) {
+        Write-Host "Settings saved."
+        $config | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'highway.config.json') -Encoding utf8
+        exit 0
+    }
+
+    if ($files.Count -eq 0) {
+        Write-Error "No algorithms found in $folder"
+        exit 1
+    }
+
+    for ($i = 0; $i -lt $files.Count; $i++) {
+        Write-Host "  [$($i + 1)] $($files[$i].Name)"
+    }
+
+    $choice = Read-Host "Choose algorithm number (Enter = keep)"
+    $number = 0
+    if ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $files.Count) {
+        $config.Algorithm = $files[$number - 1].Name
+    } elseif ($choice) {
+        Write-Warning "Invalid choice. Keeping current algorithm."
+    }
+
+    $config | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'highway.config.json') -Encoding utf8
+
+    Write-Host "Settings saved."
+    exit 0
+}
+
 function Resolve-ShortcutTarget {
     param([string]$shortcutName)
 
@@ -620,8 +724,20 @@ function Resolve-ShortcutTarget {
     $subpath = if ($parts.Count -eq 2) { $parts[1] } else { '' }
 
     if (-not $shortcuts.Contains($base)) {
-        Write-Error "No shortcut named ${base}"
-        exit 1
+        $config = Get-HighwayConfig
+        $match = $null
+
+        if ($config.FuzzyEnabled) {
+            $match = Invoke-FuzzySearch $base $config.Algorithm
+        }
+
+        if ($match -and (Read-Host "Did you mean '$match'? (y/n)") -eq 'y') {
+            $base = $match
+        }
+        else {
+            Write-Error "No shortcut named ${base}"
+            exit 1
+        }
     }
 
     $resolvedBase = Resolve-TargetFolder $shortcuts[$base]
@@ -732,5 +848,6 @@ switch ($PSCmdlet.ParameterSetName) {
     'EditPath'       { Mode_Edit_Path }
     'NextFolder'     { Open-Target (Mode_Move_Folder) }
     'PreviousFolder' { Open-Target (Mode_Move_Folder) }
+    'Config'         { Mode_Config }
     default          { Open-Target (Get-ShortcutTarget) }
 }

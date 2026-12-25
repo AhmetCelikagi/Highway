@@ -1,0 +1,4 @@
+{
+  "FuzzyEnabled": true,
+  "Algorithm": "default_fuzzy.py"
+}
